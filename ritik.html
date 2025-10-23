@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ritik Sinha | Interactive Analyst Deck</title>
+    
+    <!-- Three.js Core -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- Three.js Modules -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS2DRenderer.js"></script>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts - Manrope (Modern, Confident) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        // Custom Tailwind configuration
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Manrope', 'sans-serif'],
+                    },
+                    colors: {
+                        // Palette: Bold, Confident, Elite
+                        'brand-bg': '#101010', // Almost Black
+                        'brand-card': '#1C1C1C', // Dark Charcoal
+                        'brand-text-main': '#E0E0E0', // Light Grey
+                        'brand-text-head': '#FFFFFF', // Pure White
+                        'brand-accent': '#00BFFF', // Electric Blue
+                        'brand-accent-hover': '#0099CC', // Darker Blue
+                    }
+                },
+            },
+        };
+    </script>
+    
+    <style>
+        /* Base styling */
+        body {
+            font-family: 'Manrope', 'sans-serif';
+            background-color: #101010; /* brand-bg */
+            color: #E0E0E0; /* brand-text-main */
+            overflow: hidden; /* Prevent scrolling on 3D scene */
+        }
+        
+        /* 3D Canvas */
+        #scene-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+        }
+
+        /* 3D Labels */
+        .object-label {
+            color: #FFFFFF;
+            font-family: 'Manrope', sans-serif;
+            font-size: 14px;
+            font-weight: 600;
+            padding: 4px 10px;
+            background-color: rgba(28, 28, 28, 0.7); /* brand-card */
+            border: 1px solid #00BFFF; /* brand-accent */
+            border-radius: 99px; /* pill shape */
+            pointer-events: none; /* Allows clicks to pass through to canvas */
+            opacity: 0;
+            transition: opacity 0.3s, transform 0.3s;
+            white-space: nowrap;
+            transform: translateY(10px);
+        }
+        
+        .object-label.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Loading Screen */
+        #loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #101010;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            transition: opacity 1s ease 0.5s; /* Fade out */
+        }
+        .loader {
+            border: 4px solid #1C1C1C; /* brand-card */
+            border-top: 4px solid #00BFFF; /* brand-accent */
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Header / Title */
+        #header-title {
+            position: fixed;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+            text-align: center;
+            opacity: 0;
+            animation: fadeIn 1s ease 1.5s forwards; /* Fade in after load */
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translate(-50%, -10px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        
+        /* Modal Styles */
+        .modal {
+            position: fixed;
+            inset: 0;
+            z-index: 150;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: rgba(16, 16, 16, 0.9); /* brand-bg with blur */
+            backdrop-filter: blur(8px);
+            padding: 1rem;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        .modal.visible {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .modal-content {
+            background-color: #1C1C1C; /* brand-card */
+            width: 100%;
+            max-width: 42rem; /* max-w-2xl */
+            border-radius: 0.75rem; /* rounded-xl */
+            box-shadow: 0 0 40px rgba(0, 191, 255, 0.2); /* brand-accent shadow */
+            border: 1px solid #00BFFF; /* brand-accent */
+            transition: transform 0.3s ease, opacity 0.3s ease;
+            color: #E0E0E0; /* brand-text-main */
+            transform: scale(0.95);
+            opacity: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        .modal.visible .modal-content {
+            transform: scale(1);
+            opacity: 1;
+        }
+        
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 1.5rem 2rem 0;
+        }
+        .modal-header-content {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .modal-icon {
+            flex-shrink: 0;
+            width: 3rem; /* w-12 */
+            height: 3rem; /* h-12 */
+            border-radius: 0.5rem; /* rounded-lg */
+            background-color: #101010;
+            border: 1px solid #00BFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #00BFFF; /* brand-accent */
+        }
+        .modal-icon svg {
+            width: 1.75rem;
+            height: 1.75rem;
+        }
+
+        /* Modal scrollbar */
+        .modal-body {
+            max-height: 60vh;
+            overflow-y: auto;
+            padding: 1.5rem 2rem 2rem;
+            /* Simple scrollbar for dark mode */
+            scrollbar-width: thin;
+            scrollbar-color: #00BFFF #1C1C1C;
+        }
+        .modal-body ul {
+            list-style: none;
+            padding-left: 0;
+        }
+        .modal-body li {
+            position: relative;
+            padding-left: 1.75rem;
+            margin-bottom: 0.75rem; /* mb-3 */
+            line-height: 1.6;
+        }
+        .modal-body li::before {
+            content: '■';
+            position: absolute;
+            left: 0;
+            top: 2px;
+            color: #00BFFF; /* brand-accent */
+            font-size: 0.75rem;
+            margin-right: 0.75rem;
+        }
+        .modal-body li strong {
+            color: #FFFFFF; /* brand-text-head */
+            font-weight: 600;
+        }
+        /* Make links in modal look good */
+        .modal-body li a {
+            color: #00BFFF;
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+        .modal-body li a:hover {
+            color: #0099CC;
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body class="bg-brand-bg text-brand-text-main antialiased">
+
+    <!-- Loading Screen -->
+    <div id="loading-screen">
+        <div class="loader"></div>
+        <p class="text-brand-text-head font-semibold">Loading Analyst Deck...</p>
+    </div>
+
+    <!-- Header -->
+    <div id="header-title">
+        <h1 class="text-3xl md:text-4xl font-extrabold text-brand-text-head">
+            Ritik Sinha
+        </h1>
+        <h2 class="text-xl md:text-2xl font-semibold text-brand-accent">The Analyst's Deck</h2>
+        <p class="text-sm text-brand-text-main mt-2 hidden md:block">Click or hover over an item to explore.</p>
+    </div>
+
+    <!-- 3D Scene Container -->
+    <div id="scene-container"></div>
+
+    <!-- Modal Structure (Hidden by default) -->
+    <div id="info-modal" class="modal">
+        <div class="modal-content">
+            <!-- Modal Header -->
+            <div class="modal-header">
+                <div class="modal-header-content">
+                    <div id="modal-icon-container" class="modal-icon">
+                        <!-- SVG icon will be injected here -->
+                    </div>
+                    <div>
+                        <h3 id="modal-title" class="text-2xl font-bold text-brand-text-head"></h3>
+                        <p id="modal-subtitle" class="text-brand-accent font-medium mb-1"></p>
+                        <span id="modal-date" class="text-sm text-brand-text-main opacity-70"></span>
+                    </div>
+                </div>
+                <button id="modal-close-btn" class="text-brand-text-main hover:text-white transition-colors">
+                    <svg class="w-8 h-8" fill="none" stroke-width="1.5" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M6 18 18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+            </div>
+            <!-- Modal Body -->
+            <div class="modal-body border-t border-brand-accent/30 mt-4">
+                <ul id="modal-points" class="space-y-2">
+                    <!-- JS will populate this -->
+                </ul>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- JavaScript -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // --- UPDATED Data Store for Modals (from Resume PDF) ---
+            const modalDataStore = {
+                'experience': {
+                    title: 'M&A Deal Experience',
+                    subtitle: 'Global Rank 2 @ Harvard Global Case Competition',
+                    date: 'Feb 2025 - Apr 2025',
+                    icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m10 0h-2m-6 0H6"></path></svg>`,
+                    points: [
+                        "Represented India as the <strong>sole undergrad finalist</strong> among 300+ global teams from 33 countries.",
+                        "Built a <strong>40-slide M&A pitch book</strong>, including comprehensive due diligence and strategic alternatives analysis.",
+                        "Conducted deal analysis using <strong>10+ financial models</strong> covering valuation, synergies, and a full merger model.",
+                        "Identified <strong>€200M in synergies</strong> in a hypothetical Nokian-Ferrari deal, projecting a pro forma EPS accretion of 3%+.",
+                    ]
+                },
+                'leadership': {
+                    title: 'Leadership Roles',
+                    subtitle: 'Ramjas Consulting Society & The Stock Fisher',
+                    date: '2023 - Present',
+                    icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>`,
+                    points: [
+                        "<strong>Director of Research & Publication @ Ramjas Consulting Society</strong>",
+                        "Led 30+ members to publish and distribute a <strong>Case & Guesstimate Book</strong>, reaching 3,000+ students.",
+                        "Ideated & Led a 10-member team to build <strong>ESG analysis reports</strong> for the pharma and FMCG sectors.",
+                        "Contributed to website revamp, boosting traction by 78%.",
+                        "<strong>Co-founder @ The Stock Fisher</strong>",
+                        "Organized 20+ online chess tournaments and an offline blind chess event.",
+                        "Conducted an exclusive interview with <strong>GM Karthik Venkataraman</strong>, two-time National Chess Champion.",
+                    ]
+                },
+                'education': {
+                    title: 'Education & Certifications',
+                    subtitle: 'Academic & Professional Qualifications',
+                    date: '2021 - 2026',
+                    icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>`,
+                    points: [
+                        "<strong>CFA Level 2 (Passed)</strong> - CFA Institute (Aug 2025)",
+                        "Achieved a <strong>Top 10 percentile rank globally</strong> in CFA Level 1.",
+                        "<strong>B.Com (Hons.)</strong> - Ramjas College, University of Delhi (2023-2026)",
+                        "<strong>NISM 8 Equity Derivatives</strong> (SEBI Certified)",
+                        "<strong>NISM 15 Research Analyst</strong> (SEBI Certified)",
+                        "<strong>Equity Markets</strong> Certification (IIM Bangalore)",
+                    ]
+                },
+                'skills': {
+                    title: 'Technical Skills',
+                    subtitle: 'Core Analyst Competencies',
+                    date: 'Tools & Methodologies',
+                    icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h11a2 2 0 012 2v11a2 2 0 01-2 2z"></path></svg>`,
+                    points: [
+                        "<strong>Financial Modelling:</strong> DCF, LBO, M&A, and Merger Models",
+                        "<strong>Valuations:</strong> Comparable Company Analysis (CCA), Precedent Transaction Analysis (PTA)",
+                        "<strong>Advanced Excel:</strong> Macros, Solvers, Data Tables, Pivot Tables",
+                        "<strong>Advanced PowerPoint:</strong> Pitch Books, GTM Strategy Decks",
+                        "<strong>Market Research:</strong> Sectoral Analysis, Competitor Benchmarking",
+                        "<strong>Strategy:</strong> Go-to-Market (GTM) Strategy Development"
+                    ]
+                },
+                'achievements': {
+                    title: 'Competitive Achievements',
+                    subtitle: 'DU-Circuit & National Podiums',
+                    date: '2024 - 2025',
+                    icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 11l3-3m0 0l3 3m-3-3v8m0-13a9 9 0 110 18 9 9 0 010-18z"></path></svg>`,
+                    points: [
+                        "<strong>National Winner:</strong> Kurtosis '24, Hindu College (300+ teams)",
+                        "<strong>National Winner:</strong> Intelliquest, Kirori Mal College (200+ teams)",
+                        "<strong>National Winner:</strong> Case Clash, Motilal Nehru College (300+ teams)",
+                        "<strong>National Runner Up:</strong> Ecoscape, Venkateswara College (200+ teams)",
+                        "<strong>National 3rd:</strong> Case Competition, SSCBS (350+ teams)",
+                        "<strong>National 3rd:</strong> Mock Stock, SGGSCC (200+ teams)",
+                        "<strong>National Finalist:</strong> SRCC, HRC, and others (2000+ participants)"
+                    ]
+                },
+                'projects': { // <-- NEW CATEGORY
+                    title: 'Internships & Projects',
+                    subtitle: 'GTM Strategy, Digital Strategy, & Financial Analysis',
+                    date: '2024 - 2025',
+                    icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 12h6m-4 8h4"></path></svg>`,
+                    points: [
+                        "<strong>Bambrew (GTM Strategy):</strong> Collaborated with founders on a GTM strategy to build a <strong>$1M+ pipeline</strong> in US & European markets.",
+                        "<strong>Rebel Foods (Digital Strategy):</strong> Led a 6-member team to craft Wendy's India's digital strategy, benchmarking competitors to improve UI/UX.",
+                        "<strong>Goalfi (Equity Research):</strong> Analyzed 30+ firms in India's specialty chemicals sector; built DCF and ratio models to evaluate investment viability.",
+                        "<strong>Akiyam Solutions (Project):</strong> Built <strong>LBO and M&A models</strong> to assess deal viability. Created a pitch deck and financing proposal to raise debt and equity.",
+                    ]
+                },
+                'contact': {
+                    title: 'Get In Touch',
+                    subtitle: 'Ritik Sinha',
+                    date: 'Open to opportunities',
+                    icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>`,
+                    points: [
+                        `<strong>Email:</strong> <a href="mailto:ritiksinhawork@gmail.com" class="hover:underline">ritiksinhawork@gmail.com</a>`,
+                        `<strong>Phone:</strong> <a href="tel:+917667692323" class="hover:underline">+91 7667692323</a>`,
+                        `<strong>LinkedIn:</strong> <a href="https://linkedin.com/in/YOUR-PROFILE-HERE" target="_blank" rel="noopener noreferrer" class="hover:underline">linkedin.com/in/YOUR-PROFILE-HERE</a> (Please update this link!)`
+                    ]
+                }
+            };
+
+            // --- Modal Logic ---
+            const modal = document.getElementById('info-modal');
+            const modalContent = modal.querySelector('.modal-content');
+            const modalTitle = document.getElementById('modal-title');
+            const modalSubtitle = document.getElementById('modal-subtitle');
+            const modalDate = document.getElementById('modal-date');
+            const modalPoints = document.getElementById('modal-points');
+            const modalIconContainer = document.getElementById('modal-icon-container');
+            const closeBtn = document.getElementById('modal-close-btn');
+
+            function populateAndShowModal(data) {
+                if (!data) return;
+                modalTitle.textContent = data.title;
+                modalSubtitle.textContent = data.subtitle;
+                modalDate.textContent = data.date;
+                modalIconContainer.innerHTML = data.icon || '';
+                modalPoints.innerHTML = '';
+                
+                if (data.points && data.points.length > 0) {
+                    data.points.forEach(pointHTML => {
+                        const li = document.createElement('li');
+                        li.innerHTML = pointHTML; // Use innerHTML to parse <strong> and <a>
+                        modalPoints.appendChild(li);
+                    });
+                }
+                modal.classList.add('visible');
+            }
+
+            function hideModal() {
+                modal.classList.remove('visible');
+            }
+
+            closeBtn.addEventListener('click', hideModal);
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) hideModal();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && modal.classList.contains('visible')) {
+                    hideModal();
+                }
+            });
+
+            // --- Three.js Scene Setup ---
+            let scene, camera, renderer, labelRenderer, controls;
+            let raycaster, mouse;
+            const clickableObjects = [];
+            const labels = {};
+            let introAnimationDone = false;
+            const cameraEndPosition = new THREE.Vector3(0, 3, 9);
+            
+            const sceneContainer = document.getElementById('scene-container');
+            const loadingScreen = document.getElementById('loading-screen');
+
+            // --- Texture Generation ---
+            function createKeyboardTexture() {
+                const canvas = document.createElement('canvas');
+                canvas.width = 512;
+                canvas.height = 256;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#222';
+                ctx.fillRect(0, 0, 512, 256);
+                ctx.fillStyle = '#444';
+                for (let y = 0; y < 8; y++) {
+                    for (let x = 0; x < 20; x++) {
+                        ctx.fillRect(x * 25 + 5, y * 30 + 5, 20, 25);
+                    }
+                }
+                return new THREE.CanvasTexture(canvas);
+            }
+            const keyboardTexture = createKeyboardTexture();
+
+            function init() {
+                // Scene
+                scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x101010); // brand-bg
+                scene.fog = new THREE.Fog(0x101010, 10, 25);
+
+                // Camera
+                camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+                camera.position.set(0, 5, 15); // Start further back for intro
+                camera.lookAt(0, 1, 0);
+
+                // Renderer
+                renderer = new THREE.WebGLRenderer({ antialias: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(window.devicePixelRatio);
+                renderer.shadowMap.enabled = true;
+                renderer.outputEncoding = THREE.sRGBEncoding;
+                sceneContainer.appendChild(renderer.domElement);
+
+                // Label Renderer
+                labelRenderer = new THREE.CSS2DRenderer();
+                labelRenderer.setSize(window.innerWidth, window.innerHeight);
+                labelRenderer.domElement.style.position = 'absolute';
+                labelRenderer.domElement.style.top = '0px';
+                labelRenderer.domElement.style.pointerEvents = 'none'; // Pass clicks through
+                sceneContainer.appendChild(labelRenderer.domElement);
+
+                // Controls
+                controls = new THREE.OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.05;
+                controls.screenSpacePanning = false;
+                controls.minDistance = 5;
+                controls.maxDistance = 15;
+                controls.maxPolarAngle = Math.PI / 2.1; // Don't let user go below desk
+                controls.target.set(0, 1, 0);
+
+                // Lighting
+                const ambLight = new THREE.AmbientLight(0xFFFFFF, 0.6); // Slightly brighter ambient
+                scene.add(ambLight);
+
+                const spotLight = new THREE.SpotLight(0xFFFFFF, 0.8); // Slightly stronger spotlight
+                spotLight.position.set(5, 10, 3);
+                spotLight.angle = Math.PI / 5; // Wider cone
+                spotLight.penumbra = 0.2;
+                spotLight.castShadow = true;
+                spotLight.shadow.mapSize.width = 1024;
+                spotLight.shadow.mapSize.height = 1024;
+                scene.add(spotLight);
+
+                // Materials
+                const deskMat = new THREE.MeshStandardMaterial({ color: 0x1C1C1C, roughness: 0.7, metalness: 0.1 });
+                const objectMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.5, metalness: 0.2 });
+                const paperMat = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, roughness: 0.8 });
+                const laptopMat = new THREE.MeshStandardMaterial({ color: 0x1A1A1A, roughness: 0.2, metalness: 0.8 });
+                const accentMat = new THREE.MeshStandardMaterial({ 
+                    color: 0x00BFFF, // brand-accent
+                    roughness: 0.3,
+                });
+                const mugMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.8 });
+                const trophyMat = new THREE.MeshStandardMaterial({
+                    color: 0xDAA520, // Gold
+                    metalness: 0.8,
+                    roughness: 0.2,
+                });
+
+                // --- Create Objects ---
+
+                // Desk
+                const deskGeo = new THREE.BoxGeometry(8, 0.2, 4);
+                const desk = new THREE.Mesh(deskGeo, deskMat);
+                desk.receiveShadow = true;
+                scene.add(desk);
+
+                // Laptop
+                const laptop = new THREE.Group();
+                const baseGeo = new THREE.BoxGeometry(1.5, 0.05, 1);
+                const base = new THREE.Mesh(baseGeo, laptopMat);
+                base.castShadow = true;
+                laptop.add(base);
+
+                const keyboardGeo = new THREE.PlaneGeometry(1.4, 0.8);
+                const keyboard = new THREE.Mesh(keyboardGeo, new THREE.MeshStandardMaterial({ map: keyboardTexture, roughness: 0.5 }));
+                keyboard.position.set(0, 0.03, 0.05);
+                keyboard.rotation.x = -Math.PI / 2;
+                laptop.add(keyboard);
+                
+                const screenGeo = new THREE.BoxGeometry(1.5, 1.2, 0.05);
+                const screen = new THREE.Mesh(screenGeo, laptopMat);
+                screen.position.set(0, 0.6, -0.47);
+                screen.rotation.x = Math.PI / 2.5;
+                screen.castShadow = true;
+                laptop.add(screen);
+                
+                const screenContentGeo = new THREE.PlaneGeometry(1.4, 1.1);
+                const screenContent = new THREE.Mesh(screenContentGeo, accentMat);
+                screenContent.position.set(0, 0.6, -0.445);
+                screenContent.rotation.x = Math.PI / 2.5;
+                laptop.add(screenContent);
+
+                const screenLight = new THREE.PointLight(0x00BFFF, 2, 4); // intensity, distance
+                screenLight.position.set(0, 0.7, -0.3);
+                laptop.add(screenLight);
+
+                laptop.position.set(1.5, 0.1, -0.5);
+                laptop.rotation.y = -0.3;
+                laptop.userData = { id: 'skills', name: 'Technical Skills' };
+                scene.add(laptop);
+                clickableObjects.push(laptop);
+
+                // Deal Tombstone (Lucite)
+                const tombstoneShape = new THREE.Shape();
+                tombstoneShape.moveTo(-0.3, 0);
+                tombstoneShape.lineTo(-0.3, 0.9);
+                tombstoneShape.absarc(0, 0.9, 0.3, Math.PI, 0, true);
+                tombstoneShape.lineTo(0.3, 0);
+                tombstoneShape.lineTo(-0.3, 0);
+                const extrudeSettings = { depth: 0.2, bevelEnabled: false };
+                const tombstoneGeo = new THREE.ExtrudeGeometry(tombstoneShape, extrudeSettings);
+                const tombstone = new THREE.Mesh(tombstoneGeo, objectMat);
+                tombstone.position.set(-1.5, 0.1, -1);
+                tombstone.rotation.y = 0.1;
+                tombstone.castShadow = true;
+                tombstone.userData = { id: 'experience', name: 'M&A Experience' };
+                scene.add(tombstone);
+                clickableObjects.push(tombstone);
+
+                // Certificate
+                const certificate = new THREE.Group();
+                const certFrameMat = new THREE.MeshStandardMaterial({ color: 0x3a2b1a, roughness: 0.6 });
+                const certContentMat = new THREE.MeshStandardMaterial({ color: 0xfffbe8 });
+                const certFrameGeo = new THREE.BoxGeometry(0.8, 1.1, 0.05);
+                const certFrame = new THREE.Mesh(certFrameGeo, certFrameMat);
+                const certContentGeo = new THREE.PlaneGeometry(0.7, 1.0);
+                const certContent = new THREE.Mesh(certContentGeo, certContentMat);
+                certContent.position.z = 0.026;
+                certificate.add(certFrame);
+                certificate.add(certContent);
+                certificate.position.set(-2.5, 0.65, 0.8);
+                certificate.rotation.y = 0.5;
+                certificate.castShadow = true;
+                certificate.userData = { id: 'education', name: 'Education & Certs' };
+                scene.add(certificate);
+                clickableObjects.push(certificate);
+
+                // Report / Book
+                const book = new THREE.Group();
+                const bookCoverGeo = new THREE.BoxGeometry(0.7, 0.15, 1);
+                const bookCover = new THREE.Mesh(bookCoverGeo, objectMat);
+                bookCover.castShadow = true;
+                book.add(bookCover);
+                book.position.set(0, 0.175, 1);
+                book.rotation.y = 0.1;
+                book.userData = { id: 'leadership', name: 'Leadership' };
+                scene.add(book);
+                clickableObjects.push(book);
+                
+                // Trophy
+                const trophy = new THREE.Group();
+                const trophyBase = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 32), trophyMat);
+                trophyBase.castShadow = true;
+                const trophyStem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 32), trophyMat);
+                trophyStem.position.y = 0.2;
+                trophyStem.castShadow = true;
+                const trophyCup = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.2, 32), trophyMat);
+                trophyCup.position.y = 0.35;
+                trophyCup.castShadow = true;
+                trophy.add(trophyBase);
+                trophy.add(trophyStem);
+                trophy.add(trophyCup);
+                trophy.position.set(-1.8, 0.15, 0.2);
+                trophy.rotation.y = 0.2;
+                trophy.userData = { id: 'achievements', name: 'Achievements' };
+                scene.add(trophy);
+                clickableObjects.push(trophy);
+
+                // Business Card
+                const cardGeo = new THREE.BoxGeometry(0.4, 0.01, 0.25);
+                const card = new THREE.Mesh(cardGeo, new THREE.MeshStandardMaterial({color: 0xffffff}));
+                card.position.set(0.8, 0.105, 1.5);
+                card.rotation.y = -0.2;
+                card.castShadow = true;
+                card.userData = { id: 'contact', name: 'Contact' };
+                scene.add(card);
+                clickableObjects.push(card);
+
+                // --- NEW OBJECT: Stack of Reports (for Projects) ---
+                const projects = new THREE.Group();
+                const paperGeo = new THREE.BoxGeometry(0.7, 0.02, 1);
+                for(let i = 0; i < 5; i++) {
+                    const paper = new THREE.Mesh(paperGeo, paperMat);
+                    paper.position.y = 0.01 + i * 0.02;
+                    paper.position.x = (Math.random() - 0.5) * 0.05;
+                    paper.position.z = (Math.random() - 0.5) * 0.05;
+                    paper.rotation.y = (Math.random() - 0.5) * 0.1;
+                    paper.castShadow = true;
+                    projects.add(paper);
+                }
+                projects.position.set(-0.5, 0.1, -1.5);
+                projects.rotation.y = 0.4;
+                projects.userData = { id: 'projects', name: 'Internships & Projects' };
+                scene.add(projects);
+                clickableObjects.push(projects);
+
+
+                // --- Ambiance Objects ---
+                // Coffee Mug
+                const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 32), mugMat);
+                mug.position.set(2.5, 0.25, 1);
+                mug.castShadow = true;
+                scene.add(mug);
+                
+                // Mouse
+                const mouseGeo = new THREE.BoxGeometry(0.25, 0.1, 0.4);
+                const mouseMesh = new THREE.Mesh(mouseGeo, laptopMat);
+                mouseMesh.position.set(2.5, 0.15, -0.2);
+                mouseMesh.rotation.y = -0.1;
+                mouseMesh.castShadow = true;
+                scene.add(mouseMesh);
+
+                // --- Create Labels ---
+                clickableObjects.forEach(obj => {
+                    const labelDiv = document.createElement('div');
+                    labelDiv.className = 'object-label';
+                    labelDiv.textContent = obj.userData.name;
+                    
+                    const label = new THREE.CSS2DObject(labelDiv);
+                    // Adjust label position based on object
+                    if (obj.userData.id === 'education') {
+                        label.position.set(0, 0.7, 0);
+                    } else if (obj.userData.id === 'leadership' || obj.userData.id === 'projects') {
+                        label.position.set(0, 0.2, 0);
+                    } else {
+                        label.position.set(0, 0.8, 0);
+                    }
+                    obj.add(label);
+                    labels[obj.userData.id] = labelDiv;
+                });
+                
+                // --- Raycasting ---
+                raycaster = new THREE.Raycaster();
+                mouse = new THREE.Vector2();
+                
+                window.addEventListener('resize', onWindowResize);
+                window.addEventListener('click', onClick);
+                window.addEventListener('mousemove', onMouseMove); // For hover effect
+
+                // Hide loading screen
+                loadingScreen.style.opacity = '0';
+                setTimeout(() => loadingScreen.style.display = 'none', 1500);
+            }
+
+            function onWindowResize() {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                labelRenderer.setSize(window.innerWidth, window.innerHeight);
+            }
+
+            let hoveredObject = null;
+            const originalScales = new Map();
+            // We must wait for init() to populate clickableObjects before filling originalScales
+            
+            function onMouseMove(event) {
+                mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+                
+                raycaster.setFromCamera(mouse, camera);
+                const intersects = raycaster.intersectObjects(clickableObjects, true);
+
+                let newlyHovered = null;
+                if (intersects.length > 0) {
+                    let intersected = intersects[0].object;
+                    while (intersected && !intersected.userData.id) {
+                        intersected = intersected.parent;
+                    }
+                    if (intersected) {
+                        newlyHovered = intersected;
+                    }
+                }
+
+                // Check if hover state changed
+                if (hoveredObject !== newlyHovered) {
+                    // Reset old hovered object (if one exists)
+                    if (hoveredObject && originalScales.has(hoveredObject)) {
+                        labels[hoveredObject.userData.id].classList.remove('visible');
+                        // Reset scale (will be animated back in animate loop)
+                    }
+                    
+                    hoveredObject = newlyHovered;
+
+                    if (hoveredObject) {
+                        labels[hoveredObject.userData.id].classList.add('visible');
+                        // Set new scale (will be animated in animate loop)
+                        sceneContainer.style.cursor = 'pointer';
+                    } else {
+                        sceneContainer.style.cursor = 'default';
+                    }
+                }
+            }
+
+            function onClick(event) {
+                if (modal.classList.contains('visible')) {
+                    return;
+                }
+                
+                // Use the currently hovered object if it exists
+                if (hoveredObject) {
+                    const dataKey = hoveredObject.userData.id;
+                    const data = modalDataStore[dataKey];
+                    populateAndShowModal(data);
+                }
+            }
+
+            // Animation loop
+            const clock = new THREE.Clock();
+            function animate() {
+                requestAnimationFrame(animate);
+                const delta = clock.getDelta();
+
+                if (!introAnimationDone) {
+                    camera.position.lerp(cameraEndPosition, delta * 1.5);
+                    if (camera.position.distanceTo(cameraEndPosition) < 0.1) {
+                        camera.position.copy(cameraEndPosition);
+                        introAnimationDone = true;
+                    }
+                }
+                
+                // Smoothly animate scale of hovered object
+                clickableObjects.forEach(obj => {
+                    if (!originalScales.has(obj)) return; // Ensure scale is stored
+
+                    if (obj === hoveredObject) {
+                        const targetScale = originalScales.get(obj).clone().multiplyScalar(1.1);
+                        obj.scale.lerp(targetScale, delta * 10);
+                    } else {
+                        const targetScale = originalScales.get(obj);
+                        obj.scale.lerp(targetScale, delta * 10);
+                    }
+                });
+
+                controls.update();
+                renderer.render(scene, camera); 
+                labelRenderer.render(scene, camera);
+            }
+
+            init();
+            
+            // Now that init() has run and populated clickableObjects, store their original scales
+            clickableObjects.forEach(obj => originalScales.set(obj, obj.scale.clone()));
+
+            animate();
+        });
+    </script>
+</body>
+</html>
+
