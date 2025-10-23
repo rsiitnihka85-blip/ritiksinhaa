@@ -435,6 +435,7 @@
             // --- Three.js Scene Setup ---
             let scene, camera, renderer, labelRenderer, controls;
             let raycaster, mouse;
+            let interactionStartPos = new THREE.Vector2(); // <-- ADD THIS
             const clickableObjects = [];
             const labels = {};
             let introAnimationDone = false;
@@ -705,7 +706,13 @@
                 mouse = new THREE.Vector2();
                 
                 window.addEventListener('resize', onWindowResize);
-                window.addEventListener('click', onClick);
+                // --- REPLACE CLICK LISTENER ---
+                // window.addEventListener('click', onClick); <-- REMOVE THIS
+                window.addEventListener('mousedown', onInteractionStart, false);
+                window.addEventListener('touchstart', onInteractionStart, { passive: true });
+                window.addEventListener('mouseup', onInteractionEnd, false);
+                window.addEventListener('touchend', onInteractionEnd, false);
+                // --- END REPLACEMENT ---
                 window.addEventListener('mousemove', onMouseMove); // For hover effect
 
                 // Hide loading screen
@@ -763,37 +770,63 @@
                 }
             }
 
-            // --- *** UPDATED onClick FUNCTION *** ---
-            // This function now handles opening the modal on BOTH desktop and mobile.
-            function onClick(event) {
+            // --- *** REPLACED onClick WITH NEW HANDLERS *** ---
+
+            // Store the start position of a mousedown or touchstart
+            function onInteractionStart(event) {
+                if (event.type === 'touchstart') {
+                    interactionStartPos.set(event.touches[0].clientX, event.touches[0].clientY);
+                } else {
+                    interactionStartPos.set(event.clientX, event.clientY);
+                }
+            }
+            
+            // Handle the end of an interaction (mouseup or touchend)
+            function onInteractionEnd(event) {
                 if (modal.classList.contains('visible')) {
                     return; // Do nothing if modal is already open
                 }
-                
-                // 1. Set mouse coordinates from the click/tap event
-                // We use clientX/clientY which work for both mouse clicks and taps
-                mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-                mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
 
-                // 2. Perform a raycast *now*
+                // 1. Get end coordinates
+                const endPos = new THREE.Vector2();
+                if (event.type === 'touchend') {
+                    // Use changedTouches as touches array will be empty
+                    if (event.changedTouches.length === 0) return;
+                    endPos.set(event.changedTouches[0].clientX, event.changedTouches[0].clientY);
+                } else {
+                    endPos.set(event.clientX, event.clientY);
+                }
+
+                // 2. Check if it was a 'tap' (not a drag)
+                // If moved more than 10px, assume it's a drag for OrbitControls
+                if (interactionStartPos.distanceTo(endPos) > 10) { // <-- INCREASED FROM 5 to 10
+                    return;
+                }
+
+                // --- It was a tap! Proceed with raycast logic ---
+
+                // 3. Set mouse coordinates for raycaster
+                mouse.x = (endPos.x / window.innerWidth) * 2 - 1;
+                mouse.y = -(endPos.y / window.innerHeight) * 2 + 1;
+
+                // 4. Perform a raycast
                 raycaster.setFromCamera(mouse, camera);
                 const intersects = raycaster.intersectObjects(clickableObjects, true);
 
                 if (intersects.length > 0) {
-                    // 3. Find the clickable parent object
+                    // 5. Find the clickable parent object
                     let intersected = intersects[0].object;
                     while (intersected && !intersected.userData.id) {
                         intersected = intersected.parent;
                     }
 
                     if (intersected) {
-                        // 4. We found an object! Open the modal for it.
+                        // 6. We found an object! Open the modal for it.
                         const dataKey = intersected.userData.id;
                         const data = modalDataStore[dataKey];
                         populateAndShowModal(data);
 
-                        // 5. Reset any existing desktop hover state.
-                        // This prevents a "sticky" hover if a user clicks somewhere else.
+                        // 7. Reset any existing desktop hover state.
                         if (hoveredObject && originalScales.has(hoveredObject)) {
                             labels[hoveredObject.userData.id].classList.remove('visible');
                             hoveredObject.scale.copy(originalScales.get(hoveredObject));
@@ -820,7 +853,7 @@
                 
                 // Smoothly animate scale of hovered object (for desktop)
                 clickableObjects.forEach(obj => {
-                    if (!originalScalSca.has(obj)) return; // Ensure scale is stored
+                    if (!originalScales.has(obj)) return; // Ensure scale is stored // <-- FIX TYPO HERE (was originalScalSca)
 
                     if (obj === hoveredObject) {
                         const targetScale = originalScales.get(obj).clone().multiplyScalar(1.1);
@@ -846,4 +879,6 @@
     </script>
 </body>
 </html>
+
+
 
