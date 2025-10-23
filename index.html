@@ -725,6 +725,7 @@
             // We must wait for init() to populate clickableObjects before filling originalScales
             
             function onMouseMove(event) {
+                // This function is now ONLY for visual hover effects on desktop
                 mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
                 mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
                 
@@ -762,16 +763,44 @@
                 }
             }
 
+            // --- *** UPDATED onClick FUNCTION *** ---
+            // This function now handles opening the modal on BOTH desktop and mobile.
             function onClick(event) {
                 if (modal.classList.contains('visible')) {
-                    return;
+                    return; // Do nothing if modal is already open
                 }
                 
-                // Use the currently hovered object if it exists
-                if (hoveredObject) {
-                    const dataKey = hoveredObject.userData.id;
-                    const data = modalDataStore[dataKey];
-                    populateAndShowModal(data);
+                // 1. Set mouse coordinates from the click/tap event
+                // We use clientX/clientY which work for both mouse clicks and taps
+                mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+                // 2. Perform a raycast *now*
+                raycaster.setFromCamera(mouse, camera);
+                const intersects = raycaster.intersectObjects(clickableObjects, true);
+
+                if (intersects.length > 0) {
+                    // 3. Find the clickable parent object
+                    let intersected = intersects[0].object;
+                    while (intersected && !intersected.userData.id) {
+                        intersected = intersected.parent;
+                    }
+
+                    if (intersected) {
+                        // 4. We found an object! Open the modal for it.
+                        const dataKey = intersected.userData.id;
+                        const data = modalDataStore[dataKey];
+                        populateAndShowModal(data);
+
+                        // 5. Reset any existing desktop hover state.
+                        // This prevents a "sticky" hover if a user clicks somewhere else.
+                        if (hoveredObject && originalScales.has(hoveredObject)) {
+                            labels[hoveredObject.userData.id].classList.remove('visible');
+                            hoveredObject.scale.copy(originalScales.get(hoveredObject));
+                        }
+                        hoveredObject = null;
+                        sceneContainer.style.cursor = 'default';
+                    }
                 }
             }
 
@@ -789,9 +818,9 @@
                     }
                 }
                 
-                // Smoothly animate scale of hovered object
+                // Smoothly animate scale of hovered object (for desktop)
                 clickableObjects.forEach(obj => {
-                    if (!originalScales.has(obj)) return; // Ensure scale is stored
+                    if (!originalScalSca.has(obj)) return; // Ensure scale is stored
 
                     if (obj === hoveredObject) {
                         const targetScale = originalScales.get(obj).clone().multiplyScalar(1.1);
